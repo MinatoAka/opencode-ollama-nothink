@@ -1,0 +1,115 @@
+// Logika inti ollama-nothink: deteksi host loopback, deteksi endpoint chat
+// Ollama, dan suntik field pemati thinking ke body JSON request.
+//
+// Fakta penting soal Ollama (kenapa plugin ini ada):
+// - Endpoint native `/api/chat` & `/api/generate` mematikan thinking lewat
+//   `"think": false`.
+// - Endpoint OpenAI-compatible `/v1/chat/completions` TIDAK kenal field
+//   `think`/`thinking` — field tak dikenal dibuang diam-diam, thinking tetap
+//   menyala. Di endpoint ini thinking dimatikan lewat
+//   `"reasoning_effort": "none"`.
+// OpenCode bicara ke Ollama lewat salah satu dari dua endpoint itu (tergantung
+// driver/provider yang aktif), jadi plugin menyuntik field yang benar per
+// endpoint supaya thinking selalu mati, apa pun jalurnya.
+
+export type ChatKind = "native" | "openai"
+
+/** Hostname ini dianggap lokal sendiri (loopback): tidak pernah keluar mesin. */
+export function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "")
+  if (!host) return false
+  if (host === "localhost" || host.endsWith(".localhost")) return true
+  if (host === "::1") return true
+  // 127.0.0.0/8 — seluruh blok 127.x.x.x adalah loopback di Linux/macOS/Windows.
+  const parts = host.split(".")
+  if (parts.length !== 4 || parts[0] !== "127") return false
+  return parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255)
+}
+
+/** Parse URL secara aman; string rusak/semisal bukan URL -> undefined. */
+export function parseUrl(raw: string): URL | undefined {
+  try {
+    return new URL(raw)
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Golongkan pathname request Ollama:
+ * - "native": `/api/chat`, `/api/generate` (butuh `think: false`)
+ * - "openai": `.../chat/completions` (butuh `reasoning_effort: "none"`)
+ * Selain itu -> undefined (mis. discovery `/api/tags`, `/api/show` — jangan disentuh).
+ */
+export function chatKindOfPath(pathname: string): ChatKind | undefined {
+  const path = pathname.toLowerCase().replace(/\/+$/, "")
+  if (path.endsWith("/api/chat") || path.endsWith("/api/generate")) return "native"
+  if (path.endsWith("/chat/completions")) return "openai"
+  return undefined
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value)
+}
+
+/**
+ * Kembalikan salinan body dengan thinking dipaksa mati. Field pengatur
+ * thinking apa pun yang sudah ada (mis. `reasoning_effort: "high"` dari
+ * variant model) ditimpa — sesuai janji plugin ini: selalu mati.
+ *
+ * Untuk endpoint OpenAI-compatible ikut disertakan `think: false` dan
+ * `thinking: false` sebagai jaring pengaman: versi Ollama lama membuangnya
+ * tanpa error, versi/proxy baru yang menerjemahkan ke native API bisa
+ * langsung memakainya.
+ */
+export function injectNoThink(body: Record<string, unknown>, kind: ChatKind): Record<string, unknown> {
+  if (kind === "native") {
+    const next: Record<string, unknown> = { ...body, think: false }
+    // Field ala-OpenAI tidak ada artinya di native API; buang supaya tidak
+    // ada dua sumber kebenaran yang bertabrakan.
+    delete next.reasoning_effort
+    delete next.reasoning
+    delete next.thinking
+    return next
+  }
+  const reasoning = isPlainObject(body.reasoning) ? body.reasoning : {}
+  return {
+    ...body,
+    reasoning_effort: "none",
+    reasoning: { ...reasoning, effort: "none" },
+    think: false,
+    thinking: false,
+  }
+}
+
+/**
+ * Baca body JSON sebuah Request, suntik pemati thinking bila cocok, dan
+ * kembalikan Request baru. Mengembalikan undefined bila request tidak perlu
+ * diubah (bukan POST JSON, bukan endpoint chat, body bukan objek JSON).
+ * Request asli tidak pernah dikonsumsi: pembacaan selalu lewat clone().
+ */
+export async function rewriteOllamaRequest(request: Request): Promise<Request | undefined> {
+  const method = request.method.toUpperCase()
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") return undefined
+
+  const url = parseUrl(request.url)
+  if (!url || !isLoopbackHost(url.hostname)) return undefined
+  const kind = chatKindOfPath(url.pathname)
+  if (!kind) return undefined
+
+  const contentType = request.headers.get("content-type") ?? ""
+  if (contentType && !contentType.toLowerCase().includes("json")) return undefined
+
+  let parsed: unknown
+  try {
+    const text = await request.clone().text()
+    if (!text.trim()) return undefined
+    parsed = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  if (!isPlainObject(parsed)) return undefined
+
+  const next = injectNoThink(parsed, kind)
+  return new Request(request, { body: JSON.stringify(next) })
+}
