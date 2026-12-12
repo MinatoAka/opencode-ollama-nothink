@@ -1,5 +1,14 @@
 # ollama-nothink
 
+[![CI](https://github.com/MinatoAka/opencode-ollama-nothink/actions/workflows/ci.yml/badge.svg)](https://github.com/MinatoAka/opencode-ollama-nothink/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/MinatoAka/opencode-ollama-nothink)](LICENSE)
+[![Version](https://img.shields.io/badge/dynamic/json?label=version&prefix=v&query=%24.version&url=https%3A%2F%2Fraw.githubusercontent.com%2FMinatoAka%2Fopencode-ollama-nothink%2Fmain%2Fpackage.json)](package.json)
+[![OpenCode Plugin](https://img.shields.io/badge/OpenCode-plugin%20server-blueviolet)](https://opencode.ai/docs/build/plugins)
+[![Node.js](https://img.shields.io/badge/dynamic/json?label=node&color=brightgreen&query=%24.engines.node&url=https%3A%2F%2Fraw.githubusercontent.com%2FMinatoAka%2Fopencode-ollama-nothink%2Fmain%2Fpackage.json)](package.json)
+![Ollama](https://img.shields.io/badge/Ollama-localhost-orange)
+![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Termux-lightgrey)
+[![Support via Saweria](https://img.shields.io/badge/Support-Saweria-orange)](https://saweria.co/AKaAturDompet)
+
 Plugin server OpenCode (V2) kecil khusus Ollama **localhost**: memaksa
 *thinking* mati di setiap request API, supaya model thinking lokal seperti
 Qwen3 atau Gemma 4 langsung menjawab tanpa membuang token (dan kadang
@@ -123,6 +132,6 @@ Prasyarat: Node ≥22 (test memakai test runner bawaan Node).
 
 ```bash
 npm install
-npm test          # 17 test: transform + wiring plugin (mock ctx)
+npm test          # 19 test: transform + wiring plugin (mock ctx)
 npm run typecheck
 ```
