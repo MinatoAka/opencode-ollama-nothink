@@ -96,8 +96,5 @@ say "  1. Jalankan Ollama (ollama serve) dan tarik model thinking (mis. ollama p
 say "  2. Buka OpenCode (atau ketik /reload di sesi yang sedang jalan)"
 say "  3. Verifikasi: opencode plugin list  -> harus ada baris 'ollama-nothink'"
 say ""
-say "Perangkat lambat? Longgarkan timeout khusus provider ollama di opencode.json(c):"
-say '  "providers": { "ollama": { "settings": { "headerTimeout": 7200000, "chunkTimeout": 3600000 } } }'
-say ""
 say "Toggle per run: OLLAMA_NOTHINK=off/on opencode run ... (thinking mengikuti default model saat off)."
 say "Detail opsi: $DEST/README.md"
