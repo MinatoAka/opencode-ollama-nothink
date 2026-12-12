@@ -41,6 +41,22 @@ plugin tidak pernah menggagalkan model call.
 
 ## Pasang
 
+### Cara 1 — Installer satu perintah (disarankan)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MinatoAka/opencode-ollama-nothink/main/install.sh | sh
+```
+
+Installer men-clone repo ke `~/.config/opencode/plugins/ollama-nothink`
+yang otomatis ditemukan OpenCode. Untuk update, jalankan lagi perintah yang
+sama (pull fast-forward); untuk menghapus:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MinatoAka/opencode-ollama-nothink/main/install.sh | sh -s -- --uninstall
+```
+
+### Cara 2 — Manual via config
+
 Tambahkan ke daftar `plugins` di `~/.config/opencode/opencode.json(c)`:
 
 ```jsonc
@@ -57,6 +73,9 @@ Tambahkan ke daftar `plugins` di `~/.config/opencode/opencode.json(c)`:
 Lalu jalankan Ollama seperti biasa (`ollama serve`), tarik modelnya,
 dan pilih modelnya di `/models`. Tidak perlu restart: OpenCode me-reload
 plugin saat config berubah.
+
+Penting: pilih **satu** cara saja. Plugin yang sama terdaftar lewat
+installer *dan* entri config membuat hook rewrite berjalan dobel.
 
 ### Opsi
 
