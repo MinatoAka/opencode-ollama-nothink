@@ -102,6 +102,33 @@ describe("rewriteOllamaRequest", () => {
     assert.equal(original.reasoning_effort, "high")
   })
 
+  test("opt-in streamFalse: body streaming ditulis ulang jadi stream:false, tanpa itu stream utuh", async () => {
+    const mk = () =>
+      post("http://127.0.0.1:11434/v1/chat/completions", {
+        model: "qwen3:8b",
+        messages: [{ role: "user", content: "halo" }],
+        stream: true,
+        reasoning_effort: "none",
+      })
+    // Tanpa opt-in: fast-path OpenAI tidak menyentuh body streaming.
+    assert.equal(await rewriteOllamaRequest(mk()), undefined)
+    // Dengan opt-in: ditulis ulang khusus untuk mematikan stream.
+    const out = await rewriteOllamaRequest(mk(), { streamFalse: true })
+    assert.ok(out)
+    const body: any = await out.json()
+    assert.equal(body.stream, false)
+    assert.equal(body.reasoning_effort, "none")
+    // Native endpoint juga.
+    const native = await rewriteOllamaRequest(
+      post("http://127.0.0.1:11434/api/chat", { model: "qwen3:8b", messages: [], stream: true }),
+      { streamFalse: true },
+    )
+    assert.ok(native)
+    const nb: any = await native.json()
+    assert.equal(nb.stream, false)
+    assert.equal(nb.think, false)
+  })
+
   test("POST /api/chat localhost: think false", async () => {
     const out = await rewriteOllamaRequest(
       post("http://localhost:11434/api/chat", { model: "qwen3:8b", messages: [], think: true }),

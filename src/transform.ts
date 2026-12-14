@@ -99,7 +99,8 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * selama tidak ada field yang MENGAKTIFKAN thinking (`think === true`,
  * `thinking === true`, atau `reasoning.effort` non-"none").
  */
-function hasNoThink(body: Record<string, unknown>, kind: ChatKind): boolean {
+function hasNoThink(body: Record<string, unknown>, kind: ChatKind, opts?: { streamFalse?: boolean }): boolean {
+  if (opts?.streamFalse && body.stream !== false) return false
   if (kind === "native") {
     return body.think === false && !("reasoning_effort" in body) && !("reasoning" in body) && !("thinking" in body)
   }
@@ -120,9 +121,13 @@ function hasNoThink(body: Record<string, unknown>, kind: ChatKind): boolean {
  * tanpa error, versi/proxy baru yang menerjemahkan ke native API bisa
  * langsung memakainya.
  */
-export function injectNoThink(body: Record<string, unknown>, kind: ChatKind): Record<string, unknown> {
+export function injectNoThink(
+  body: Record<string, unknown>,
+  kind: ChatKind,
+  opts?: { streamFalse?: boolean },
+): Record<string, unknown> {
   if (kind === "native") {
-    const next: Record<string, unknown> = { ...body, think: false }
+    const next: Record<string, unknown> = { ...body, think: false, ...(opts?.streamFalse ? { stream: false } : {}) }
     // Field ala-OpenAI tidak ada artinya di native API; buang supaya tidak
     // ada dua sumber kebenaran yang bertabrakan.
     delete next.reasoning_effort
@@ -137,6 +142,7 @@ export function injectNoThink(body: Record<string, unknown>, kind: ChatKind): Re
     reasoning: { ...reasoning, effort: "none" },
     think: false,
     thinking: false,
+    ...(opts?.streamFalse ? { stream: false } : {}),
   }
 }
 
@@ -146,7 +152,10 @@ export function injectNoThink(body: Record<string, unknown>, kind: ChatKind): Re
  * diubah (bukan POST JSON, bukan endpoint chat, body bukan objek JSON).
  * Request asli tidak pernah dikonsumsi: pembacaan selalu lewat clone().
  */
-export async function rewriteOllamaRequest(request: Request): Promise<Request | undefined> {
+export async function rewriteOllamaRequest(
+  request: Request,
+  opts?: { streamFalse?: boolean },
+): Promise<Request | undefined> {
   const method = request.method.toUpperCase()
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") return undefined
 
@@ -167,9 +176,9 @@ export async function rewriteOllamaRequest(request: Request): Promise<Request | 
     return undefined
   }
   if (!isPlainObject(parsed)) return undefined
-  if (hasNoThink(parsed, kind)) return undefined
+  if (hasNoThink(parsed, kind, opts)) return undefined
 
-  const next = injectNoThink(parsed, kind)
+  const next = injectNoThink(parsed, kind, opts)
   const headers = new Headers(request.headers)
   // Body berubah panjangnya: header content-length lama (bila ada) basi
   // dan harus dibuang, kalau tidak server bisa menunggu byte yang salah.

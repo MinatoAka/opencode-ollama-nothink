@@ -1,6 +1,6 @@
 {
   "name": "opencode-ollama-nothink",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Plugin OpenCode khusus Ollama localhost: memaksa thinking mati di setiap request API (reasoning_effort none di endpoint OpenAI-compatible, think false di endpoint native).",
   "type": "module",
   "license": "MIT",

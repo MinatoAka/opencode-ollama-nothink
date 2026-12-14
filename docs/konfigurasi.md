@@ -56,3 +56,4 @@ installer *dan* entri config membuat hook rewrite berjalan dobel
 |---|---|---|
 | `enabled` | `true` | `false` mematikan plugin (hook tidak terdaftar). Env `OLLAMA_NOTHINK` menang atas opsi ini per run. |
 | `providerID` | `"ollama"` | Samakan dengan ID provider Ollama kamu bila diganti nama di config — hook hanya berlaku untuk provider ini. |
+| `stream` | _(tidak diubah)_ | `false` = opt-in eksperimental: paksa `"stream": false` pada body request (respons utuh sekaligus, tanpa chunk streaming). Di device lemah ini menghilangkan overhead chunk/UI dan terbukti cepat lewat API langsung, tapi driver/provider yang mengharapkan SSE bisa menolak respons non-stream — aktifkan hanya bila jalur provider-mu menerimanya, dan matikan lagi bila sesi gagal parse respons. |

@@ -18,6 +18,13 @@ import { rewriteOllamaRequest } from "./transform.ts"
 export interface OllamaNoThinkOptions {
   enabled: boolean
   providerID: string
+  /**
+   * Opt-in eksperimental: paksa `"stream": false` pada body request.
+   * Menghilangkan overhead chunk streaming di device lemah, tapi
+   * respons baru muncul sekaligus di akhir — dan driver/provider
+   * yang mengharapkan SSE bisa menolak body non-stream. Default mati.
+   */
+  streamFalse: boolean
 }
 
 // "unset" SENGAJA tidak ada di ENV_OFF: makna naturalnya adalah
@@ -49,6 +56,7 @@ export function resolveOptions(raw: Record<string, unknown> | undefined): Ollama
   return {
     enabled,
     providerID,
+    streamFalse: opts.stream === false,
   }
 }
 
@@ -68,7 +76,7 @@ export default Plugin.define({
       "http.request",
       async (event) => {
         try {
-          const replaced = await rewriteOllamaRequest(event.request)
+          const replaced = await rewriteOllamaRequest(event.request, { streamFalse: options.streamFalse })
           if (replaced) event.request = replaced
         } catch (err) {
           // Plugin gagal tidak boleh menggagalkan request model: body asli
