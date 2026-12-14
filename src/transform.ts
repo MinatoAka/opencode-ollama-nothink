@@ -14,14 +14,49 @@
 
 export type ChatKind = "native" | "openai"
 
-/** Hostname ini dianggap lokal sendiri (loopback): tidak pernah keluar mesin. */
+/**
+ * Hostname ini dianggap lokal sendiri (loopback): tidak pernah keluar mesin.
+ *
+ * Pengecualian sadar soal alamat unspecified: `0.0.0.0` dan `::` secara
+ * teknis BUKAN loopback, melainkan alamat "unspecified" yang artinya
+ * "semua interface" — tapi sebagian setup Ollama lokal memang menaruhnya
+ * sebagai alamat bind lokal. Plugin ini sengaja tetap memperlakukannya
+ * sebagai loopback (keputusan sadar, bukan ketidaktahuan): trade-off-nya
+ * menerima kemungkinan kecil salah-kenal host unspecified di luar mesin
+ * sendiri, demi tidak membocorkan rewrite ke setup lokal yang bind-nya
+ * 0.0.0.0. Jangan "perbaiki" jadi false tanpa memikirkan setup itu.
+ */
 export function isLoopbackHost(hostname: string): boolean {
   const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "")
   if (!host) return false
   if (host === "localhost" || host.endsWith(".localhost")) return true
   if (host === "::1") return true
-  // Alamat unspecified dipakai sebagian setup sebagai loopback lokal.
+  // Alamat unspecified dipakai sebagian setup sebagai loopback lokal (lihat catatan di atas).
   if (host === "0.0.0.0" || host === "::") return true
+  // IPv4-mapped IPv6: `::ffff:a.b.c.d` (dari URL biasanya dinormalisasi
+  // parser URL menjadi bentuk hex `::ffff:xxxx:xxxx`, mis. 127.0.0.1 ->
+  // `::ffff:7f00:1`). Normalkan keduanya ke empat oktet IPv4 lalu cek 127/8.
+  const mappedPrefix = host.startsWith("::ffff:")
+    ? "::ffff:"
+    : host.startsWith("0:0:0:0:0:ffff:")
+      ? "0:0:0:0:0:ffff:"
+      : undefined
+  if (mappedPrefix) {
+    const rest = host.slice(mappedPrefix.length)
+    if (rest.includes(".")) {
+      const octets = rest.split(".")
+      if (octets.length !== 4) return false
+      if (!octets.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255)) return false
+      return octets[0] === "127"
+    }
+    const halves = rest.split(":")
+    if (halves.length !== 2) return false
+    if (!halves.every((p) => /^[0-9a-f]{1,4}$/.test(p))) return false
+    const hi = Number.parseInt(halves[0], 16)
+    // Oktet pertama IPv4 hasil mapping = byte tertinggi dari half pertama
+    // (half kedua tidak menentukan 127/8, cukup divalidasi hex di atas).
+    return (hi >> 8) === 127
+  }
   // 127.0.0.0/8 — seluruh blok 127.x.x.x adalah loopback di Linux/macOS/Windows.
   const parts = host.split(".")
   if (parts.length !== 4 || parts[0] !== "127") return false
@@ -54,18 +89,25 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value)
 }
 
-/** Body sudah lengkap dengan suntikan pemati thinking kita? (hindari rewrite ulang) */
+/**
+ * Body sudah dalam keadaan thinking mati untuk endpoint ini? (hindari rewrite ulang)
+ *
+ * Untuk OpenAI fast-path cukup field operasionalnya saja yang sudah
+ * `"none"`: body yang hanya membawa `reasoning_effort: "none"` (mis. dari
+ * variant model) tidak perlu ditulis ulang+di-serialize hanya karena
+ * field pengaman `think`/`thinking`/`reasoning.effort` belum terisi —
+ * selama tidak ada field yang MENGAKTIFKAN thinking (`think === true`,
+ * `thinking === true`, atau `reasoning.effort` non-"none").
+ */
 function hasNoThink(body: Record<string, unknown>, kind: ChatKind): boolean {
   if (kind === "native") {
     return body.think === false && !("reasoning_effort" in body) && !("reasoning" in body) && !("thinking" in body)
   }
+  if (body.reasoning_effort !== "none") return false
+  if (body.think === true || body.thinking === true) return false
   const reasoning = isPlainObject(body.reasoning) ? body.reasoning : undefined
-  return (
-    body.reasoning_effort === "none" &&
-    body.think === false &&
-    body.thinking === false &&
-    reasoning?.effort === "none"
-  )
+  if (reasoning && reasoning.effort !== undefined && reasoning.effort !== "none") return false
+  return true
 }
 
 /**

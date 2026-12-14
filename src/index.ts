@@ -20,14 +20,19 @@ export interface OllamaNoThinkOptions {
   providerID: string
 }
 
-const ENV_OFF = new Set(["0", "false", "off", "no", "disable", "disabled", "unset"])
+// "unset" SENGAJA tidak ada di ENV_OFF: makna naturalnya adalah
+// "abaikan env ini", bukan "matikan plugin" — dulu ia mematikan plugin.
+const ENV_OFF = new Set(["0", "false", "off", "no", "disable", "disabled"])
 const ENV_ON = new Set(["1", "true", "on", "yes", "enable", "enabled"])
+const ENV_NOOP = new Set(["unset"])
 
 /**
  * Toggle plugin, dari yang paling spesifik ke paling umum:
  * 1. Env `OLLAMA_NOTHINK` — per-run, menang atas config.
  *    `OLLAMA_NOTHINK=off opencode run ...` mematikan plugin untuk run itu
  *    saja (thinking mengikuti default model); `=on` menyalakannya.
+ *    `=unset` = abaikan env ini (config yang berlaku); nilai tak dikenal
+ *    diabaikan dengan warning, bukan diam-diam jatuh ke default.
  * 2. Opsi config `enabled` — permanen di opencode.json(c).
  */
 export function resolveOptions(raw: Record<string, unknown> | undefined): OllamaNoThinkOptions {
@@ -38,6 +43,9 @@ export function resolveOptions(raw: Record<string, unknown> | undefined): Ollama
   const env = (process.env.OLLAMA_NOTHINK ?? "").trim().toLowerCase()
   if (ENV_OFF.has(env)) enabled = false
   else if (ENV_ON.has(env)) enabled = true
+  else if (env && !ENV_NOOP.has(env)) {
+    console.warn(`[ollama-nothink] nilai OLLAMA_NOTHINK="${env}" tidak dikenal — diabaikan, mengikuti config`)
+  }
   return {
     enabled,
     providerID,

@@ -96,4 +96,34 @@ describe("wiring plugin V2 (mock ctx)", () => {
       delete process.env.OLLAMA_NOTHINK
     }
   })
+
+  test("OL-4: env OLLAMA_NOTHINK=unset adalah no-op — config yang berlaku", async () => {
+    process.env.OLLAMA_NOTHINK = "unset"
+    try {
+      // Config menyala -> tetap menyala (unset TIDAK mematikan plugin).
+      assert.equal((await loadPlugin()).length, 1)
+      // Config mati -> tetap mati (unset juga tidak menyalakan apa-apa).
+      assert.deepEqual(await loadPlugin({ enabled: false }), [])
+    } finally {
+      delete process.env.OLLAMA_NOTHINK
+    }
+  })
+
+  test("OL-4: env tak dikenal diabaikan dengan warning, bukan diam-diam", async () => {
+    process.env.OLLAMA_NOTHINK = "aneh"
+    const warnings: string[] = []
+    const originalWarn = console.warn
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args.map(String).join(" "))
+    }
+    try {
+      const registrations = await loadPlugin()
+      assert.equal(registrations.length, 1)
+    } finally {
+      console.warn = originalWarn
+      delete process.env.OLLAMA_NOTHINK
+    }
+    assert.equal(warnings.length, 1)
+    assert.match(warnings[0], /OLLAMA_NOTHINK="aneh"/)
+  })
 })

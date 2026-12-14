@@ -19,6 +19,16 @@ describe("isLoopbackHost", () => {
       assert.equal(isLoopbackHost(host), false, host)
     }
   })
+
+  test("OL-2: IPv4-mapped IPv6 loopback dikenali dalam bentuk dotted dan hex", () => {
+    // Parser URL menormalkan ::ffff:127.0.0.1 menjadi ::ffff:7f00:1.
+    for (const host of ["::ffff:127.0.0.1", "[::ffff:127.0.0.1]", "::ffff:7f00:1", "::ffff:7f00:0001", "::ffff:127.1.2.3", "0:0:0:0:0:ffff:127.0.0.1"]) {
+      assert.equal(isLoopbackHost(host), true, host)
+    }
+    for (const host of ["::ffff:8.8.8.8", "::ffff:808:808", "::ffff:192.168.1.1"]) {
+      assert.equal(isLoopbackHost(host), false, host)
+    }
+  })
 })
 
 describe("chatKindOfPath", () => {
@@ -146,6 +156,44 @@ describe("rewriteOllamaRequest", () => {
       post("http://localhost:11434/api/chat", { model: "x", messages: [], think: false }),
     )
     assert.equal(native, undefined)
+  })
+
+  test("OL-1: body OpenAI dengan hanya reasoning_effort none tidak di-rewrite ulang", async () => {
+    const out = await rewriteOllamaRequest(
+      post("http://127.0.0.1:11434/v1/chat/completions", {
+        model: "x",
+        messages: [],
+        reasoning_effort: "none",
+      }),
+    )
+    assert.equal(out, undefined)
+  })
+
+  test("OL-1: reasoning_effort none tapi ada field pengaktif thinking tetap di-rewrite", async () => {
+    const byThink = await rewriteOllamaRequest(
+      post("http://127.0.0.1:11434/v1/chat/completions", {
+        model: "x",
+        messages: [],
+        reasoning_effort: "none",
+        think: true,
+      }),
+    )
+    assert.ok(byThink)
+    const body1: any = await byThink.json()
+    assert.equal(body1.think, false)
+    assert.equal(body1.reasoning_effort, "none")
+
+    const byEffort = await rewriteOllamaRequest(
+      post("http://127.0.0.1:11434/v1/chat/completions", {
+        model: "x",
+        messages: [],
+        reasoning_effort: "none",
+        reasoning: { effort: "high" },
+      }),
+    )
+    assert.ok(byEffort)
+    const body2: any = await byEffort.json()
+    assert.deepEqual(body2.reasoning, { effort: "none" })
   })
 
   test("content-length lama dibuang di Request hasil rewrite", async () => {
