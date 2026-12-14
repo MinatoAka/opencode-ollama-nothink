@@ -41,7 +41,8 @@ Dua lapis penjaga supaya tidak pernah menyentuh traffic lain:
 
 1. Hook di-scope ke provider `ollama` saja (lewat opsi `{ providerID }`).
 2. Rewrite hanya terjadi bila hostname request adalah loopback:
-   `localhost`, `*.localhost`, `127.x.x.x`, atau `::1`.
+   `localhost`, `*.localhost`, `127.x.x.x`, `::1`, termasuk alamat
+   unspecified `0.0.0.0`/`::` yang dipakai sebagian setup sebagai loopback.
 
 Ollama remote/proxy (mis. `https://ollama.example.com/v1`), provider lain,
 dan request discovery (`/api/tags`, `/api/show`) tidak diubah sama sekali.
@@ -102,7 +103,7 @@ OLLAMA_NOTHINK=off opencode run --model ollama/qwen3:8b "..."  # thinking menyal
 OLLAMA_NOTHINK=on  opencode run --model ollama/qwen3:8b "..."  # thinking dipaksa mati
 ```
 
-Nilai yang dikenali: `off`/`0`/`false`/`no` dan `on`/`1`/`true`/`yes`.
+Nilai yang dikenali: `off`/`0`/`false`/`no`/`disable`/`disabled`/`unset` dan `on`/`1`/`true`/`yes`/`enable`/`enabled`.
 Untuk mematikan permanen, set `"enabled": false"` di opsi plugin atau hapus
 entri plugin dari config. Perubahan config langsung berlaku (live reload,
 atau paksa dengan `/reload`).
@@ -132,6 +133,6 @@ Prasyarat: Node ≥22 (test memakai test runner bawaan Node).
 
 ```bash
 npm install
-npm test          # 19 test: transform + wiring plugin (mock ctx)
+npm test          # 21 test: transform + wiring plugin (mock ctx)
 npm run typecheck
 ```

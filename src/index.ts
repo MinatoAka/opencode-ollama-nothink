@@ -20,8 +20,8 @@ export interface OllamaNoThinkOptions {
   providerID: string
 }
 
-const ENV_OFF = new Set(["0", "false", "off", "no"])
-const ENV_ON = new Set(["1", "true", "on", "yes"])
+const ENV_OFF = new Set(["0", "false", "off", "no", "disable", "disabled", "unset"])
+const ENV_ON = new Set(["1", "true", "on", "yes", "enable", "enabled"])
 
 /**
  * Toggle plugin, dari yang paling spesifik ke paling umum:

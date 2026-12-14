@@ -9,7 +9,7 @@ import {
 
 describe("isLoopbackHost", () => {
   test("localhost dan 127.x adalah loopback", () => {
-    for (const host of ["localhost", "foo.localhost", "127.0.0.1", "127.1.2.3", "::1", "[::1]", "LOCALHOST"]) {
+    for (const host of ["localhost", "foo.localhost", "127.0.0.1", "127.1.2.3", "::1", "[::1]", "LOCALHOST", "0.0.0.0", "::"]) {
       assert.equal(isLoopbackHost(host), true, host)
     }
   })
@@ -128,6 +128,37 @@ describe("rewriteOllamaRequest", () => {
       await rewriteOllamaRequest(post("http://127.0.0.1:11434/v1/chat/completions", "[1,2]")),
       undefined,
     )
+  })
+
+  test("body yang sudah terinjeksi penuh tidak di-rewrite ulang", async () => {
+    const openai = await rewriteOllamaRequest(
+      post("http://127.0.0.1:11434/v1/chat/completions", {
+        model: "x",
+        messages: [],
+        reasoning_effort: "none",
+        reasoning: { effort: "none" },
+        think: false,
+        thinking: false,
+      }),
+    )
+    assert.equal(openai, undefined)
+    const native = await rewriteOllamaRequest(
+      post("http://localhost:11434/api/chat", { model: "x", messages: [], think: false }),
+    )
+    assert.equal(native, undefined)
+  })
+
+  test("content-length lama dibuang di Request hasil rewrite", async () => {
+    const req = new Request("http://127.0.0.1:11434/v1/chat/completions", {
+      method: "POST",
+      headers: { "content-type": "application/json", "content-length": "999" },
+      body: JSON.stringify({ model: "x", messages: [] }),
+    })
+    const out = await rewriteOllamaRequest(req)
+    assert.ok(out)
+    assert.equal(out.headers.get("content-length"), null)
+    const body: any = await out.json()
+    assert.equal(body.reasoning_effort, "none")
   })
 
   test("header ikut terbawa ke Request hasil rewrite", async () => {

@@ -20,6 +20,8 @@ export function isLoopbackHost(hostname: string): boolean {
   if (!host) return false
   if (host === "localhost" || host.endsWith(".localhost")) return true
   if (host === "::1") return true
+  // Alamat unspecified dipakai sebagian setup sebagai loopback lokal.
+  if (host === "0.0.0.0" || host === "::") return true
   // 127.0.0.0/8 — seluruh blok 127.x.x.x adalah loopback di Linux/macOS/Windows.
   const parts = host.split(".")
   if (parts.length !== 4 || parts[0] !== "127") return false
@@ -50,6 +52,20 @@ export function chatKindOfPath(pathname: string): ChatKind | undefined {
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value)
+}
+
+/** Body sudah lengkap dengan suntikan pemati thinking kita? (hindari rewrite ulang) */
+function hasNoThink(body: Record<string, unknown>, kind: ChatKind): boolean {
+  if (kind === "native") {
+    return body.think === false && !("reasoning_effort" in body) && !("reasoning" in body) && !("thinking" in body)
+  }
+  const reasoning = isPlainObject(body.reasoning) ? body.reasoning : undefined
+  return (
+    body.reasoning_effort === "none" &&
+    body.think === false &&
+    body.thinking === false &&
+    reasoning?.effort === "none"
+  )
 }
 
 /**
@@ -109,7 +125,12 @@ export async function rewriteOllamaRequest(request: Request): Promise<Request | 
     return undefined
   }
   if (!isPlainObject(parsed)) return undefined
+  if (hasNoThink(parsed, kind)) return undefined
 
   const next = injectNoThink(parsed, kind)
-  return new Request(request, { body: JSON.stringify(next) })
+  const headers = new Headers(request.headers)
+  // Body berubah panjangnya: header content-length lama (bila ada) basi
+  // dan harus dibuang, kalau tidak server bisa menunggu byte yang salah.
+  headers.delete("content-length")
+  return new Request(request, { body: JSON.stringify(next), headers })
 }
